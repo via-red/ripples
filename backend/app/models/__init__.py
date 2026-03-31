@@ -1,0 +1,7 @@
+# Import all models here for SQLAlchemy Base.metadata
+from app.core.database import Base
+from app.models.stock import Stock, StockPrice, StockImpact
+from app.models.event import Event, EventImpact
+
+# All models to be included in Base.metadata
+__all__ = ["Base", "Stock", "StockPrice", "StockImpact", "Event", "EventImpact"]
