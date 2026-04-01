@@ -117,7 +117,7 @@ docker-compose up -d
 
 服务启动后：
 - 后端API: http://localhost:8000
-- 前端应用: http://localhost:3000
+- 前端应用: http://localhost:3001
 - Neo4j Browser: http://localhost:7474 (用户: neo4j, 密码: ripples123)
 - PostgreSQL: localhost:5432 (数据库: ripples, 用户: ripples, 密码: ripples123)
 
@@ -156,7 +156,7 @@ python scripts/init_sample_data.py
 ## 使用示例
 
 ### Web界面使用
-1. 打开 http://localhost:3000
+1. 打开 http://localhost:3001
 2. 在"涟漪分析器"页面输入事件文本和目标股票
 3. 查看3D可视化传播路径和影响分数
 

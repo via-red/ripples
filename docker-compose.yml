@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   neo4j:
-    image: neo4j
+    image: neo4j:5.26
     container_name: ripples-neo4j
     restart: unless-stopped
     ports:
@@ -50,7 +50,7 @@ services:
     container_name: ripples-postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "5433:5432"
     environment:
       - POSTGRES_DB=ripples
       - POSTGRES_USER=ripples
@@ -104,7 +104,7 @@ services:
     container_name: ripples-frontend
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "3001:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules

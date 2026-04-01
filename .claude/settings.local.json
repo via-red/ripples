@@ -3,7 +3,11 @@
     "allow": [
       "Bash(pnpm run:*)",
       "Bash(docker compose:*)",
-      "Bash(docker build:*)"
+      "Bash(docker build:*)",
+      "Bash(poetry lock:*)",
+      "WebSearch",
+      "WebFetch(domain:pypi.org)",
+      "Bash(poetry update:*)"
     ]
   }
 }
