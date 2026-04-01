@@ -5,7 +5,12 @@ import asyncio
 import uuid
 from datetime import datetime
 
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+
 from app.core.neo4j import Neo4jConnection
+from app.core.database import AsyncSessionLocal
+from app.models.ripple import RippleAnalysis
 from app.schemas.ripple import RippleResponse, ImpactNode, PropagationPath
 
 
@@ -54,6 +59,7 @@ class RippleEngine:
 
     async def propagate(
         self,
+        signal_text: str,
         source_impacts: Dict[str, float],
         target_stock: str,
         max_hops: int = 5,
@@ -108,12 +114,12 @@ class RippleEngine:
                 weight = edge_data.get('weight', 0.5)
                 polarity = edge_data.get('polarity', 1)
 
-                # Calculate hop distance from nearest source
-                hop_distance = self._calculate_hop_distance(
-                    graph, node, list(source_impacts.keys())
+                # Calculate hop distance from nearest source to successor
+                hop_distance_to_successor = self._calculate_hop_distance(
+                    graph, successor, list(source_impacts.keys())
                 )
 
-                if hop_distance > max_hops:
+                if hop_distance_to_successor > max_hops:
                     continue
 
                 # Calculate transmitted impact
@@ -121,10 +127,13 @@ class RippleEngine:
                     impacts[node] *
                     weight *
                     polarity *
-                    (decay_factor ** hop_distance)
+                    (decay_factor ** hop_distance_to_successor)
                 )
 
                 impacts[successor] += transmitted
+                # Limit impact to [-1, 1] range
+                impacts[successor] = max(-1.0, min(1.0, impacts[successor]))
+
 
         # Find propagation paths
         propagation_paths = await self._find_propagation_paths(
@@ -136,13 +145,15 @@ class RippleEngine:
         for node_id, impact in impacts.items():
             if abs(impact) > 0.01:  # Only include significant impacts
                 node_type = graph.nodes[node_id].get('type', 'unknown')
+                # Limit impact score to [-1, 1] range
+                limited_impact = max(-1.0, min(1.0, float(impact)))
                 impact_nodes.append(
                     ImpactNode(
                         node_id=node_id,
                         node_type=node_type,
-                        impact_score=float(impact),
-                        confidence=min(abs(impact) * 0.8 + 0.2, 1.0),
-                        description=self._generate_impact_description(node_id, impact)
+                        impact_score=limited_impact,
+                        confidence=min(abs(limited_impact) * 0.8 + 0.2, 1.0),
+                        description=self._generate_impact_description(node_id, limited_impact)
                     )
                 )
 
@@ -151,6 +162,8 @@ class RippleEngine:
 
         # Calculate overall impact on target
         overall_impact = impacts.get(target_stock, 0.0)
+        # Limit overall impact to [-1, 1] range
+        overall_impact = max(-1.0, min(1.0, overall_impact))
 
         # Find top impact sources
         top_sources = []
@@ -159,12 +172,31 @@ class RippleEngine:
                 top_sources.append({source: float(impact)})
         top_sources.sort(key=lambda x: abs(list(x.values())[0]), reverse=True)
 
+        # If target impact is 0 but there are propagation paths, calculate impact from paths
+        if abs(overall_impact) < 0.01 and propagation_paths:
+            # Use the strongest path to estimate impact
+            strongest_path = propagation_paths[0]
+            # Get source impact for the first node in path
+            first_node = strongest_path.nodes[0]
+            source_impact = source_impacts.get(first_node, 0.0)
+            if abs(source_impact) > 0.01:
+                # Adjust path impact by source impact and decay
+                path_strength = abs(strongest_path.total_impact)
+                # Direction: negative if source impact negative and path total negative
+                direction = -1 if source_impact < 0 and strongest_path.total_impact < 0 else 1
+                estimated_impact = abs(source_impact) * path_strength * direction
+                # Limit estimated impact to [-1, 1] range
+                estimated_impact = max(-1.0, min(1.0, estimated_impact))
+                impacts[target_stock] = estimated_impact
+                overall_impact = estimated_impact
+
         # Create response
         processing_time = (datetime.now() - start_time).total_seconds() * 1000
 
+
         return RippleResponse(
             analysis_id=f"ripple_{uuid.uuid4().hex[:10]}",
-            signal_text="",  # Will be filled by caller
+            signal_text=signal_text,
             target_stock=target_stock,
             overall_impact=float(overall_impact),
             confidence=self._calculate_confidence(impacts, target_stock),
@@ -276,5 +308,26 @@ class RippleEngine:
         result: RippleResponse
     ):
         """Store analysis result in database"""
-        # TODO: Implement storage in PostgreSQL
-        pass
+        async with AsyncSessionLocal() as session:
+            try:
+                # Create RippleAnalysis record
+                analysis_record = RippleAnalysis(
+                    analysis_id=result.analysis_id,
+                    signal_text=signal_text,
+                    target_stock=target_stock,
+                    overall_impact=float(result.overall_impact),
+                    confidence=float(result.confidence),
+                    impact_nodes=[node.dict() for node in result.impact_nodes],
+                    propagation_paths=[path.dict() for path in result.propagation_paths],
+                    top_impact_sources=result.top_impact_sources,
+                    processing_time_ms=float(result.processing_time_ms)
+                )
+
+                session.add(analysis_record)
+                await session.commit()
+                print(f"Stored ripple analysis {result.analysis_id} for {target_stock}")
+
+            except Exception as e:
+                await session.rollback()
+                print(f"Error storing ripple analysis {result.analysis_id}: {e}")
+                # Don't raise exception in background task to avoid crashing the app

@@ -5,6 +5,7 @@ import asyncio
 import aiohttp
 
 from app.core.config import settings
+from app.services.dataflow_client import dataflow_client
 
 
 class NLParser:
@@ -36,22 +37,12 @@ class NLParser:
 
     async def _parse_with_dataflow(self, text: str) -> Dict[str, float]:
         """Parse using DataFlow pipeline"""
-        # TODO: Implement DataFlow API call
-        # This is a placeholder for DataFlow integration
-        async with aiohttp.ClientSession() as session:
-            payload = {
-                "text": text,
-                "pipeline": "event_impact_analysis"
-            }
-            async with session.post(
-                f"{self.dataflow_url}/api/analyze",
-                json=payload
-            ) as response:
-                if response.status == 200:
-                    data = await response.json()
-                    return self._extract_impacts_from_dataflow(data)
-                else:
-                    raise Exception(f"DataFlow API error: {response.status}")
+        try:
+            data = await dataflow_client.analyze_text(text, pipeline="event_impact_analysis")
+            return self._extract_impacts_from_dataflow(data)
+        except Exception as e:
+            print(f"DataFlow parsing failed: {e}")
+            raise
 
     async def _parse_with_llm(self, text: str) -> Dict[str, float]:
         """Parse using LLM API"""
@@ -147,15 +138,29 @@ class NLParser:
 
     def _extract_impacts_from_dataflow(self, dataflow_result: dict) -> Dict[str, float]:
         """Extract impacts from DataFlow response"""
-        # TODO: Implement based on DataFlow output format
-        # Placeholder implementation
         impacts = {}
+
+        # Handle both old and new formats
+        entities = []
         if "entities" in dataflow_result:
-            for entity_info in dataflow_result["entities"]:
-                entity = entity_info.get("id", "")
-                impact = entity_info.get("impact_score", 0.0)
-                if entity:
-                    impacts[entity] = float(impact)
+            entities = dataflow_result["entities"]
+        elif "impacts" in dataflow_result:
+            entities = dataflow_result["impacts"]
+
+        for entity_info in entities:
+            entity = entity_info.get("id", "")
+            if not entity:
+                continue
+
+            # Calculate impact score: polarity * strength * confidence
+            polarity = entity_info.get("polarity", 0)
+            strength = entity_info.get("strength", 0.5)
+            confidence = entity_info.get("confidence", 0.7)
+
+            if isinstance(polarity, (int, float)) and isinstance(strength, (int, float)):
+                impact = polarity * strength * confidence
+                impacts[entity] = float(impact)
+
         return impacts
 
     def _parse_with_rules(self, text: str) -> Dict[str, float]:
@@ -171,15 +176,40 @@ class NLParser:
             "英特尔": "INTC",
             "Intel": "INTC",
             "AMD": "AMD",
+            "高通": "QCOM",
+            "Qualcomm": "QCOM",
+            "应用材料": "AMAT",
+            "Applied Materials": "AMAT",
+            "拉姆研究": "LRCX",
+            "Lam Research": "LRCX",
+            "中芯国际": "SMIC",
+            "SMIC": "SMIC",
+            "联电": "UMC",
+            "UMC": "UMC",
             "半导体": "semiconductor_industry",
-            "芯片": "chip",
-            "关税": "tariff",
-            "特朗普": "trump_policy"
+            "芯片代工": "foundry_industry",
+            "芯片设计": "chip_design_industry",
+            "半导体设备": "equipment_industry",
+            "半导体材料": "material_industry",
+            "芯片": "ai_chip",
+            "AI芯片": "ai_chip",
+            "GPU": "gpu",
+            "CPU": "cpu",
+            "移动芯片": "mobile_chip",
+            "存储芯片": "memory_chip",
+            "晶圆": "wafer",
+            "光刻机": "lithography_machine",
+            "关税": "chip_tariff_policy",
+            "特朗普": "chip_tariff_policy",
+            "补贴": "semiconductor_subsidy",
+            "出口管制": "export_control",
+            "地缘政治": "geopolitical_tension",
+            "台海": "geopolitical_tension"
         }
 
         # Sentiment keywords
-        positive_words = ["利好", "上涨", "增长", "突破", "创新高", "看好"]
-        negative_words = ["利空", "下跌", "下滑", "跌破", "创新低", "看空"]
+        positive_words = ["利好", "上涨", "增长", "突破", "创新高", "看好", "positive", "bullish", "rise", "gain", "up", "increase", "good", "strong", "profit", "earnings"]
+        negative_words = ["利空", "下跌", "下滑", "跌破", "创新低", "看空", "negative", "bearish", "fall", "drop", "decline", "down", "decrease", "bad", "weak", "loss", "tariff", "关税", "加征", "制裁", "限制", "打压", "紧张", "冲突", "war", "sanction", "ban"]
 
         text_lower = text.lower()
 
@@ -198,11 +228,25 @@ class NLParser:
         if sentiment == 0:
             sentiment = 0
 
-        # Match entities
+        # Match entities with custom strengths
         for keyword, entity in keywords.items():
             if keyword in text or keyword.lower() in text_lower:
-                # Simple impact calculation
-                impact = sentiment * 0.5  # Default strength 0.5
+                # Custom strength based on keyword
+                strength = 0.5  # default
+
+                # Check for specific keywords in the text (not the keyword itself)
+                if '关税' in text or 'tariff' in text_lower:
+                    strength = 0.9
+                elif '加征' in text:
+                    strength = 0.85
+                elif '制裁' in text or 'sanction' in text_lower:
+                    strength = 0.8
+                elif '补贴' in text or 'subsidy' in text_lower:
+                    strength = 0.7
+                elif '冲突' in text or 'tension' in text_lower:
+                    strength = 0.9
+
+                impact = sentiment * strength
                 impacts[entity] = float(impact)
 
         # If no entities found, add a generic impact
@@ -223,11 +267,12 @@ class NLParser:
         # Simple rule-based sentiment analysis
         positive_patterns = [
             r"利好", r"上涨", r"增长", r"突破", r"创新高", r"看好",
-            r"positive", r"bullish", r"rise", r"gain"
+            r"positive", r"bullish", r"rise", r"gain", r"up", r"increase", r"good", r"strong", r"profit", r"earnings"
         ]
         negative_patterns = [
             r"利空", r"下跌", r"下滑", r"跌破", r"创新低", r"看空",
-            r"negative", r"bearish", r"fall", r"drop", r"decline"
+            r"negative", r"bearish", r"fall", r"drop", r"decline", r"down", r"decrease", r"bad", r"weak", r"loss",
+            r"关税", r"加征", r"制裁", r"限制", r"打压", r"紧张", r"冲突", r"war", r"sanction", r"ban", r"tariff"
         ]
 
         text_lower = text.lower()

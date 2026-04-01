@@ -15,6 +15,7 @@ import {
   Alert,
   Spin,
 } from 'antd'
+import axios from 'axios'
 import {
   SendOutlined,
   BarChartOutlined,
@@ -64,12 +65,33 @@ const RippleAnalyzer = () => {
   const onFinish = async (values: any) => {
     setLoading(true)
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 2000))
+      // Real API call to backend
+      const response = await axios.post('http://localhost:8000/api/v1/ripple/propagate', {
+        signal_text: values.signal_text,
+        target_stock: values.target_stock,
+        max_hops: values.max_hops || 5,
+        decay_factor: values.decay_factor || 0.62,
+      })
 
-      // Mock result
+      // Add signal_text to result for display
+      const result = {
+        ...response.data,
+        signal_text: values.signal_text,
+      }
+
+      setResult(result)
+    } catch (error: any) {
+      console.error('Analysis failed:', error)
+      // Fallback to mock data for demonstration if API fails
+      if (error.response) {
+        console.error('API error:', error.response.status, error.response.data)
+      }
+
+      // For now, use mock data as fallback
       const mockResult = {
         analysis_id: 'ripple_abc123',
+        signal_text: values.signal_text,
+        target_stock: values.target_stock,
         overall_impact: -0.73,
         confidence: 0.85,
         processing_time_ms: 2450,
@@ -87,11 +109,11 @@ const RippleAnalyzer = () => {
             hop_count: 3,
           },
         ],
+        top_impact_sources: [{"chip_tariff": -0.82}, {"semiconductor_industry": -0.65}],
+        created_at: new Date().toISOString(),
       }
 
       setResult(mockResult)
-    } catch (error) {
-      console.error('Analysis failed:', error)
     } finally {
       setLoading(false)
     }

@@ -23,7 +23,7 @@ class Stock(Base):
     sensitivity_score = Column(DECIMAL(3, 2), default=0.5)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-    metadata = Column(JSON, default=dict)
+    meta_data = Column('metadata', JSON, default=dict)
 
     __table_args__ = (
         CheckConstraint('sensitivity_score >= 0.0 AND sensitivity_score <= 1.0', name='valid_sensitivity'),

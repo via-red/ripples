@@ -19,7 +19,7 @@ class Event(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     tags = Column(JSON, default=list)
-    metadata = Column(JSON, default=dict)
+    meta_data = Column('metadata', JSON, default=dict)
     analysis_status = Column(String(20), default="pending", index=True)
     analysis_completed_at = Column(DateTime(timezone=True))
     impact_count = Column(Integer, default=0)

@@ -36,7 +36,7 @@ class EventCreate(BaseModel):
     source_url: Optional[str] = None
     published_at: Optional[datetime] = None
     tags: List[str] = Field(default_factory=list)
-    metadata: Dict[str, str] = Field(default_factory=dict)
+    meta_data: Dict[str, str] = Field(default_factory=dict)
 
     class Config:
         json_schema_extra = {
@@ -48,7 +48,7 @@ class EventCreate(BaseModel):
                 "source_url": "https://twitter.com/realDonaldTrump/status/1234567890",
                 "published_at": "2024-01-01T12:00:00Z",
                 "tags": ["关税", "芯片", "半导体", "特朗普"],
-                "metadata": {
+                "meta_data": {
                     "authority_level": "high",
                     "language": "zh"
                 }
@@ -68,7 +68,7 @@ class EventResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     tags: List[str]
-    metadata: Dict[str, str]
+    meta_data: Dict[str, str]
     analysis_status: str  # pending, processing, completed, failed
     analysis_completed_at: Optional[datetime]
     impact_count: int = 0

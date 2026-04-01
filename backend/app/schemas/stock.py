@@ -36,7 +36,7 @@ class StockCreate(BaseModel):
     sector: StockSector
     industry: Optional[str] = None
     description: Optional[str] = None
-    metadata: Dict[str, str] = Field(default_factory=dict)
+    meta_data: Dict[str, str] = Field(default_factory=dict)
 
 
 class StockResponse(BaseModel):
@@ -54,7 +54,7 @@ class StockResponse(BaseModel):
     dividend_yield: Optional[float] = None
     created_at: datetime
     updated_at: datetime
-    metadata: Dict[str, str]
+    meta_data: Dict[str, str]
     related_entities: List[str] = Field(default_factory=list)
 
     class Config:
